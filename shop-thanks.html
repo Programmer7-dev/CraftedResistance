@@ -58,7 +58,7 @@
             <div class="shop-thanks__card">
                 <p class="eyebrow" style="justify-content:center">
                     <span class="eyebrow__dot" aria-hidden="true"></span>
-                    Stripe checkout
+                    Razorpay checkout
                 </p>
                 <h1 id="thanks-title">Payment received</h1>
                 <p id="thanks-text">
@@ -126,7 +126,7 @@
 <script>
 (function () {
     var params = new URLSearchParams(location.search);
-    var sessionId = params.get('session_id');
+    var sessionId = params.get('razorpay_payment_link_id');
     var api = params.get('api');
     var port = Number(params.get('port') || '0');
     var status = document.getElementById('thanks-status');
@@ -166,7 +166,7 @@
     if (!base) {
         // Stripe only redirects to the success page after a completed card payment. The Worker
         // API is optional here: the local callback and the in-game polling do the real work.
-        setStatus('PAYMENT RECEIVED - RETURN TO GAME', 'ok');
+        setStatus('PAYMENT NOT VERIFIED - RETURN TO GAME TO CHECK', 'warn');
         return;
     }
 
