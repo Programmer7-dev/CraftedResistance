@@ -1,8 +1,8 @@
 /**
  * Crafted Resistance shop Worker.
  *
- * The static GitHub Pages site cannot hold a Stripe secret or verify a payment. This Worker is
- * the only place that talks to Stripe with the secret key:
+ * The static GitHub Pages site cannot hold a Razorpay secret or verify a payment. This Worker is
+ * the only place that talks to Razorpay with the secret key:
  *
  *   POST /api/checkout      creates a Checkout Session with a server-side price
  *   POST /api/entitlements  lists paid purchases for an installation
@@ -10,7 +10,7 @@
  *   GET  /api/session       reads a session for the thank-you page
  *   GET  /api/download      reads the per-device download total
  *   POST /api/download      counts one download, at most once per device
- *   POST /api/stripe-webhook verifies Stripe's signature and stores the entitlement
+ *   POST /api/stripe-webhook verifies Razorpay's signature and stores the entitlement
  *
  * The client sends a player id and a random claim key. Only a SHA-256 hash of
  * player + ":" + key is stored, so a database leak does not expose a usable key.
@@ -18,8 +18,8 @@
  * Bindings:
  *   ENTITLEMENTS        KV namespace
  *   DOWNLOADS           KV namespace (download counter; may be the same namespace)
- *   STRIPE_SECRET_KEY   secret
- *   STRIPE_WEBHOOK_SECRET secret
+ *   RAZORPAY_KEY_SECRET   secret
+ *   RAZORPAY_WEBHOOK_SECRET secret
  *   SITE_URL            variable, e.g. https://programmer7-dev.github.io/CraftedResistance
  */
 
@@ -77,8 +77,8 @@ export default {
                 if (request.method === "POST") return recordDownload(request, env);
                 return text("ERR METHOD NOT ALLOWED", 405, env);
             }
-            if (url.pathname === "/api/stripe-webhook" && request.method === "POST") {
-                return stripeWebhook(request, env);
+            if (url.pathname === "/api/razorpay-webhook" && request.method === "POST") {
+                return razorpayWebhook(request, env);
             }
             return text("NOT FOUND", 404, env);
         } catch (error) {
@@ -107,36 +107,24 @@ async function checkout(request, env, origin) {
     if (!item) {
         return text("ERR UNKNOWN ITEM", 400, env);
     }
-    if (!env.STRIPE_SECRET_KEY) {
-        return text("ERR SHOP IS NOT CONFIGURED", 503, env);
-    }
 
+    if (!env.RAZORPAY_KEY_ID || !env.RAZORPAY_KEY_SECRET || !env.ENTITLEMENTS) return text("ERR SHOP NOT CONFIGURED", 503, env);
+    // Test mode only until the account owner verifies currency and fulfillment.
+    if (!env.RAZORPAY_KEY_ID.startsWith("rzp_test_")) return text("ERR TEST MODE REQUIRED", 503, env);
     const claimHash = await sha256Hex(player + ":" + key);
     const site = siteUrl(env);
-    const body = new URLSearchParams();
-    body.set("mode", "payment");
-    body.set("client_reference_id", player);
-    body.set("success_url",
-        site + "/shop-thanks.html?session_id={CHECKOUT_SESSION_ID}&port=" + port
-        + "&api=" + encodeURIComponent(origin));
-    body.set("cancel_url", site + "/shop.html?cancelled=1");
-    body.set("allow_promotion_codes", "true");
-    body.set("line_items[0][quantity]", "1");
-    body.set("line_items[0][price_data][currency]", "usd");
-    body.set("line_items[0][price_data][unit_amount]", String(item.amount));
-    body.set("line_items[0][price_data][product_data][name]", item.name);
-    body.set("metadata[sku]", sku);
-    body.set("metadata[player]", player);
-    body.set("metadata[claim_hash]", claimHash);
-    body.set("payment_intent_data[metadata][sku]", sku);
-    body.set("payment_intent_data[metadata][player]", player);
-    body.set("payment_intent_data[metadata][claim_hash]", claimHash);
-
-    const session = await stripe(env, "checkout/sessions", body);
-    if (!session || !session.url) {
-        return text("ERR STRIPE DID NOT RETURN A CHECKOUT URL", 502, env);
-    }
-    return text("OK " + session.url, 200, env);
+    const link = await razorpay(env, "payment_links", {
+        amount: item.amount, currency: "USD", accept_partial: false,
+        description: item.name,
+        callback_url: site + "/shop-thanks.html?port=" + port + "&api=" + encodeURIComponent(origin),
+        callback_method: "get",
+        notes: {sku, player, claim_hash: claimHash}
+    });
+    if (!link.id || !link.short_url) return text("ERR CHECKOUT UNAVAILABLE", 502, env);
+    await env.ENTITLEMENTS.put("ent:" + player + ":" + link.id, JSON.stringify({
+        sessionId: link.id, player, sku, claimHash, paid: false, delivered: false
+    }));
+    return text("OK " + link.short_url, 200, env);
 }
 
 async function entitlements(request, env) {
@@ -195,19 +183,12 @@ async function claim(request, env) {
         return text("ERR NOT YOUR PURCHASE", 403, env);
     }
 
-    // The webhook normally sets paid. If it has not arrived yet, ask Stripe directly; a forged
+    // The webhook normally sets paid. If it has not arrived yet, ask Razorpay directly; a forged
     // request still cannot make an unpaid session paid.
     if (!record.paid) {
-        if (!env.STRIPE_SECRET_KEY) {
-            return text("ERR PAYMENT NOT CONFIRMED", 402, env);
-        }
-        const session = await stripe(env, "checkout/sessions/" + encodeURIComponent(sessionId), null, "GET");
-        if (!sessionIsPaidFor(session, player, claimHash)) {
-            return text("ERR PAYMENT NOT CONFIRMED", 402, env);
-        }
+        const link = await razorpay(env, "payment_links/" + encodeURIComponent(sessionId), null, "GET");
+        if (!paymentLinkIsPaid(link, record)) return text("ERR PAYMENT NOT CONFIRMED", 402, env);
         record.paid = true;
-        record.amount = session.amount_total || 0;
-        record.currency = session.currency || "usd";
         await env.ENTITLEMENTS.put(storageKey, JSON.stringify(record));
     }
 
@@ -220,95 +201,39 @@ async function claim(request, env) {
 }
 
 async function sessionStatus(request, env) {
-    const url = new URL(request.url);
-    const sessionId = String(url.searchParams.get("session_id") || "").trim();
-    if (!isSessionId(sessionId)) {
-        return json({paid: false, error: "INVALID SESSION"}, 400, env);
-    }
-    if (!env.STRIPE_SECRET_KEY) {
-        return json({paid: false, error: "SHOP NOT CONFIGURED"}, 503, env);
-    }
-    const session = await stripe(env, "checkout/sessions/" + encodeURIComponent(sessionId), null, "GET");
-    return json({
-        paid: isPaidStatus(session),
-        status: session.payment_status || session.status || "unknown",
-        sku: session.metadata && session.metadata.sku ? session.metadata.sku : null,
-        amount: session.amount_total || 0,
-        currency: session.currency || "usd"
-    }, 200, env);
+    const id = new URL(request.url).searchParams.get("session_id") || "";
+    if (!isSessionId(id)) return json({paid:false}, 400, env);
+    const link = await razorpay(env, "payment_links/" + encodeURIComponent(id), null, "GET");
+    return json({paid: link.status === "paid" && link.amount_paid === link.amount, status: link.status}, 200, env);
 }
 
-async function stripeWebhook(request, env) {
-    if (!env.STRIPE_WEBHOOK_SECRET) {
-        return text("ERR WEBHOOK NOT CONFIGURED", 503, env);
-    }
-    const signature = request.headers.get("stripe-signature");
-    if (!signature) return text("ERR MISSING SIGNATURE", 400, env);
-
+async function razorpayWebhook(request, env) {
+    if (!env.RAZORPAY_WEBHOOK_SECRET) return text("ERR WEBHOOK NOT CONFIGURED", 503, env);
     const payload = await request.text();
-    if (!(await verifyStripeSignature(payload, signature, env.STRIPE_WEBHOOK_SECRET))) {
-        return text("ERR BAD SIGNATURE", 400, env);
-    }
-
-    let event;
-    try {
-        event = JSON.parse(payload);
-    } catch (ignored) {
-        return text("ERR BAD PAYLOAD", 400, env);
-    }
-
-    if (event.type === "checkout.session.completed"
-        || event.type === "checkout.session.async_payment_succeeded") {
-        const session = event.data && event.data.object;
-        if (isPaidStatus(session)) {
-            await recordPaidSession(env, session);
-        }
+    const signature = request.headers.get("x-razorpay-signature") || "";
+    const expected = await hmacHex(env.RAZORPAY_WEBHOOK_SECRET, payload);
+    if (!safeEqual(signature, expected)) return text("ERR BAD SIGNATURE", 400, env);
+    const event = JSON.parse(payload);
+    if (event.event !== "payment_link.paid") return text("OK", 200, env);
+    const link = event.payload?.payment_link?.entity;
+    const player = link?.notes?.player;
+    if (!isPlayer(player) || !isSessionId(link?.id || "")) return text("ERR BAD PAYMENT", 400, env);
+    const key = "ent:" + player + ":" + link.id;
+    const record = await env.ENTITLEMENTS.get(key, {type:"json"});
+    if (!record) return text("ERR PURCHASE NOT FOUND", 503, env);
+    if (!paymentLinkIsPaid(link, record)) return text("ERR PAYMENT MISMATCH", 400, env);
+    if (!record.paid) {
+        record.paid = true;
+        await env.ENTITLEMENTS.put(key, JSON.stringify(record));
     }
     return text("OK", 200, env);
 }
-
-async function recordPaidSession(env, session) {
-    const metadata = session.metadata || {};
-    const player = String(metadata.player || session.client_reference_id || "").trim();
-    const sku = String(metadata.sku || "").trim();
-    const claimHash = String(metadata.claim_hash || "").trim();
-    if (!isPlayer(player) || !catalogItem(sku) || claimHash.length !== 64) {
-        console.error("paid session missing complete metadata", session.id);
-        return;
-    }
-    if (!env.ENTITLEMENTS) {
-        throw new Error("ENTITLEMENTS is not bound");
-    }
-    const storageKey = "ent:" + player + ":" + session.id;
-    const existing = await env.ENTITLEMENTS.get(storageKey, {type: "json"});
-    if (existing) return;   // webhooks are delivered more than once
-    const record = {
-        sessionId: session.id,
-        player,
-        sku,
-        claimHash,
-        paid: true,
-        delivered: false,
-        amount: session.amount_total || 0,
-        currency: session.currency || "usd",
-        createdAt: new Date().toISOString()
-    };
-    await env.ENTITLEMENTS.put(storageKey, JSON.stringify(record));
-}
-
-function isPaidStatus(session) {
-    return !!session
-        && (session.payment_status === "paid"
-            || session.payment_status === "no_payment_required");
-}
-
-function sessionIsPaidFor(session, player, claimHash) {
-    const metadata = session.metadata || {};
-    return isPaidStatus(session)
-        && session.client_reference_id === player
-        && metadata.claim_hash
-        && safeEqual(String(metadata.claim_hash), claimHash)
-        && metadata.player === player;
+function paymentLinkIsPaid(link, record) {
+    const item = catalogItem(record.sku);
+    return !!item && link.status === "paid" && link.amount === item.amount &&
+        link.amount_paid === item.amount && link.currency === "USD" &&
+        link.notes?.player === record.player && link.notes?.sku === record.sku &&
+        safeEqual(link.notes?.claim_hash, record.claimHash);
 }
 
 /* ---------- download counter ----------
@@ -375,50 +300,15 @@ function isDeviceId(value) {
     return typeof value === "string" && /^[A-Za-z0-9-]{16,64}$/.test(value);
 }
 
-async function stripe(env, path, body, method) {
-    if (!env.STRIPE_SECRET_KEY) throw new Error("STRIPE_SECRET_KEY is not set");
-    const options = {
-        method: method || "POST",
-        headers: {Authorization: "Bearer " + env.STRIPE_SECRET_KEY}
-    };
-    if (body) {
-        options.headers["Content-Type"] = "application/x-www-form-urlencoded";
-        options.body = body.toString();
-    }
-    const response = await fetch("https://api.stripe.com/v1/" + path, options);
-    let data;
-    try {
-        data = await response.json();
-    } catch (ignored) {
-        throw new Error("Stripe returned invalid JSON");
-    }
-    if (!response.ok) {
-        const message = data && data.error && data.error.message
-            ? data.error.message : "Stripe request failed";
-        throw new Error(message);
-    }
-    return data;
-}
-
-async function verifyStripeSignature(payload, header, secret) {
-    let timestamp = null;
-    const signatures = [];
-    for (const part of header.split(",")) {
-        const split = part.indexOf("=");
-        if (split < 0) continue;
-        const name = part.slice(0, split).trim();
-        const value = part.slice(split + 1).trim();
-        if (name === "t") timestamp = value;
-        if (name === "v1") signatures.push(value);
-    }
-    if (!timestamp || signatures.length === 0) return false;
-    const age = Math.abs(Date.now() / 1000 - Number(timestamp));
-    if (!Number.isFinite(age) || age > 300) return false;
-    const expected = await hmacHex(secret, timestamp + "." + payload);
-    for (const signature of signatures) {
-        if (safeEqual(signature, expected)) return true;
-    }
-    return false;
+async function razorpay(env, path, body, method) {
+    if (!env.RAZORPAY_KEY_ID || !env.RAZORPAY_KEY_SECRET) throw new Error("Razorpay not configured");
+    const options = {method: method || "POST", headers: {
+        Authorization: "Basic " + btoa(env.RAZORPAY_KEY_ID + ":" + env.RAZORPAY_KEY_SECRET)
+    }};
+    if (body) { options.headers["Content-Type"] = "application/json"; options.body = JSON.stringify(body); }
+    const response = await fetch("https://api.razorpay.com/v1/" + path, options);
+    if (!response.ok) throw new Error("Razorpay API error " + response.status);
+    return response.json();
 }
 
 async function sha256Hex(value) {
