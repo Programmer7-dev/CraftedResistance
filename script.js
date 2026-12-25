@@ -45,23 +45,20 @@ const CONFIG = {
 
             sizes: {
                 'android-apk': '11 MB',
-            },
-
-            checksums: {
-                'android-apk': 'ec5a013ce731c328ad56d8591024fc0fa99575074dfba12ffba24631dc324d30',
-            },
-
-            sizes: {
-                'android-apk': '11 MB',
                 'macos-x64': '182 MB',
             },
 
             checksums: {
                 'android-apk': 'ec5a013ce731c328ad56d8591024fc0fa99575074dfba12ffba24631dc324d30',
                 'macos-x64': 'c6caa1cbd40d7f84630d387822230a2f755875addd2a0a2dccee73cc06ef9bf5',
+                'macos-arm64': '230d520476b74370f84038b7aa9462c640643b0dc58d50be8b0b0e5a0a34e2e5',
+                'macos-arm64-zip': '65b242c4b39f9dfa8673546a4d4c206ede863c1f8352199e38d7bab82a1e8ee1',
             },
 
             builds: {
+                'macos-arm64': 'https://github.com/Programmer7-dev/CraftedResistance/releases/download/1.0.0/CraftedResistance-1.0.0-macos-arm64.dmg',
+                'macos-arm64-zip': 'https://github.com/Programmer7-dev/CraftedResistance/releases/download/1.0.0/CraftedResistance-macos-arm64.app.zip',
+
                 // macOS Intel — published 1.0.0 disk image
                 'macos-x64':
                     'https://github.com/Programmer7-dev/CraftedResistance/releases/download/1.0.0/CraftedResistance-1.0.0-macos-x64.dmg',
