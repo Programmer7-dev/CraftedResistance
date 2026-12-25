@@ -39,6 +39,25 @@ const CONFIG = {
        administrator password unless it is wanted. */
     versions: [
         {
+            id: '1.0.0',
+            channel: '',
+            notes: 'The current release of Crafted Resistance.',
+
+            sizes: {
+                'android-apk': '11 MB',
+            },
+
+            checksums: {
+                'android-apk': 'ec5a013ce731c328ad56d8591024fc0fa99575074dfba12ffba24631dc324d30',
+            },
+
+            builds: {
+                // Android — signed release APK (Android 13 / API 33 and newer)
+                'android-apk':
+                    'https://github.com/Programmer7-dev/CraftedResistance/releases/download/1.0.0/CraftedResistance-1.0.0.apk',
+            },
+        },
+        {
             id: 'beta 1.0',
             channel: '',
             notes: 'The current beta of Crafted Resistance.',
