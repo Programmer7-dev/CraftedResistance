@@ -725,7 +725,7 @@ if (versionList) {
 
                 // the visitor's own platform is never hidden - if they are on it,
                 // showing an empty card is worse than showing nothing useful
-                btn.hidden = !url && !isYourDevice;
+                btn.hidden = !url && (!isYourDevice || btn.hasAttribute('data-only-available'));
                 if (url) anyFile = true;
 
                 btn.classList.toggle('is-primary', !!url || isYourDevice);
