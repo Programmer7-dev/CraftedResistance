@@ -51,7 +51,21 @@ const CONFIG = {
                 'android-apk': 'ec5a013ce731c328ad56d8591024fc0fa99575074dfba12ffba24631dc324d30',
             },
 
+            sizes: {
+                'android-apk': '11 MB',
+                'macos-x64': '182 MB',
+            },
+
+            checksums: {
+                'android-apk': 'ec5a013ce731c328ad56d8591024fc0fa99575074dfba12ffba24631dc324d30',
+                'macos-x64': 'c6caa1cbd40d7f84630d387822230a2f755875addd2a0a2dccee73cc06ef9bf5',
+            },
+
             builds: {
+                // macOS Intel — published 1.0.0 disk image
+                'macos-x64':
+                    'https://github.com/Programmer7-dev/CraftedResistance/releases/download/1.0.0/CraftedResistance-1.0.0-macos-x64.dmg',
+
                 // Android — signed release APK (Android 13 / API 33 and newer)
                 'android-apk':
                     'https://github.com/Programmer7-dev/CraftedResistance/releases/download/1.0.0/CraftedResistance-1.0.0.apk',
