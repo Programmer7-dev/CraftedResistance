@@ -57,13 +57,15 @@
 
             <p class="kicker">Legal</p>
             <h1 class="legal__title">Privacy Policy</h1>
-            <p class="legal__updated">Last updated 29 October 2026</p>
+            <p class="legal__updated">Last updated 24 December 2026</p>
 
             <p class="legal__lede">
                 The short version: <strong>this website does not collect, store, or transmit
                 your personal data.</strong> There are no accounts, no analytics, no cookies,
                 and no tracking of any kind. The download total is read from GitHub's public
-                release counts, so it is a number with nothing attached to it.
+                release counts, so it is a number with nothing attached to it. The game itself
+                includes optional multiplayer, which is covered under
+                <a href="#multiplayer">Multiplayer and network connections</a> below.
             </p>
 
             <h2>What this website does and does not do</h2>
@@ -139,15 +141,51 @@
 
             <h2>The game itself</h2>
             <p>
-                The game is a single-player desktop and Android application. It runs locally and stores its
+                The game is a desktop and Android application. It can be played single-player,
+                and it also has optional multiplayer in which one player hosts a world and other
+                players connect to that host directly. Single-player runs locally and stores its
                 settings and saved worlds on your own machine, in folders you choose during
-                setup. Uninstalling removes those files.
+                setup. Uninstalling removes those files. A player who joins someone else's world
+                also keeps a local copy of their inventory in the game's save folder so it
+                survives rejoining.
             </p>
             <p>
                 When you first run the game, it registers the <code>craftedresistance://</code>
                 URL scheme on your computer so that the <em>Play now</em> button on this site can
                 start it. This is a local change to your own machine and is not reported
                 anywhere.
+            </p>
+
+            <h2 id="multiplayer">Multiplayer and network connections</h2>
+            <p>
+                Multiplayer is optional and works by direct connection: one player's machine hosts
+                the world and the other players connect to it. There is no Crafted Resistance
+                account server or central game server in between. If you never host or join a
+                multiplayer game, none of the multiplayer networking below happens.
+            </p>
+            <p>
+                While a multiplayer game is running, player names are sent over the network to the
+                host and to the other players, and appear in the player list and chat. Game state
+                needed to play &mdash; such as positions, world changes, containers and chat
+                messages &mdash; is also exchanged with the host. The host's machine receives each
+                connecting player's IP address as part of accepting the connection and uses it for
+                connection handling, rate limiting and optional bans, so the host can obtain a
+                connecting player's address. The game does not normally display another player's IP
+                address in its user interface, and a host's saved ban list stores a salted hash plus
+                the banned player's name rather than the address itself. As with any direct network
+                connection, someone with access to the host machine or its network can still observe
+                a connecting address outside the game.
+            </p>
+            <p>
+                Hosting also runs a reachability check. This may contact the local router over
+                UPnP/SSDP to try to open the game port and find the connection path. When the host
+                asks for an invite or public address, the game contacts third-party web services
+                &mdash; currently <code>api.ipify.org</code>, with
+                <code>checkip.amazonaws.com</code> as a fallback &mdash; to look up the host's
+                public IP address. Those services receive the request and the host's IP address,
+                like any web request, and are governed by their own privacy policies. The game
+                does not contact those lookup services on its own or during normal single-player
+                play.
             </p>
 
             <h2>Children</h2>
@@ -185,7 +223,7 @@
                 <img class="brand__logo" src="logo-96.png" width="34" height="34" alt="" aria-hidden="true">
                 <span class="brand__text">Crafted<em>Resistance</em></span>
             </a>
-            <p>Survive. Build. Resist. A first-person voxel survival game in a ten-floor containment facility, from the ground floor to the Core.</p>
+            <p>Discover what lies within. A first-person voxel survival game in a ten-floor containment facility, from the ground floor to the Core.</p>
         </div>
 
         <nav class="footer__col" aria-label="Game">
