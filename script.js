@@ -11,7 +11,7 @@
 const CONFIG = {
     // --- live ---
     play: 'craftedresistance://play',
-    discord: 'https://discord.gg/Ker5hu4NG',
+    discord: 'https://discord.gg/YDAXKnmSAc',
 
     /* --- download counter ---
        Leave blank to show the total from GitHub Releases, which publishes a
