@@ -56,6 +56,7 @@ const CONFIG = {
             },
 
             builds: {
+                'windows-store': 'https://get.microsoft.com/installer/download/9PDJMFPLRLCX?referrer=appbadge',
                 'macos-arm64': 'https://github.com/Programmer7-dev/CraftedResistance/releases/download/1.0.0/CraftedResistance-1.0.0-macos-arm64.dmg',
                 'macos-arm64-zip': 'https://github.com/Programmer7-dev/CraftedResistance/releases/download/1.0.0/CraftedResistance-macos-arm64.app.zip',
 
